@@ -1,9 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
 import {initializeApp,getApps} from 'firebase/app';
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut,type User} from 'firebase/auth';
-import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,writeBatch,runTransaction,waitForPendingWrites} from 'firebase/firestore';
+import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,writeBatch,runTransaction,waitForPendingWrites,deleteField} from 'firebase/firestore';
 import config from './firebase-config.json';
-import {defaults,type Settings,type Session,type SetLog,nextPosition,completeSession,activeSession,sessionOnDate,validDate,dateKey} from './model';
+import {defaults,type Settings,type Session,type SetLog,nextPosition,completeSession,activeSession,applyLiveEdit,sessionOnDate,validDate,dateKey} from './model';
 import {readLocal,writeLocal,preserveBackup,deviceImportPlan} from './device-journal';
 import {useNutritionStore} from './nutrition-store';
 const existing=getApps()[0];
@@ -98,12 +98,20 @@ export function useWorkoutStore(){
   setSessions(old=>old.map(s=>s.id!==session.id?s:{...s,exercises:s.exercises.map((e,i)=>i!==exerciseIndex?e:{...e,sets:e.sets.map((v,j)=>j===setIndex?next:v)})}));
   track(updateDoc(doc(db,'users',scope,'sessions',session.id),{[`sets.${next.id}`]:next}));
  }
- function updateLivePreferences(session:Session,e:import('./model').Exercise){
-  if(session.finishedAt||!canWrite())return;
-  const exercises=session.exercises.map(x=>x.exercise.id===e.id?{...x,exercise:{...x.exercise,step:e.step}}:x);
-  if(!backup({...session,exercises}))return;
-  setSessions(old=>old.map(s=>s.id===session.id?{...s,exercises}:s));
-  track(updateDoc(doc(db,'users',scope,'sessions',session.id),{exercises:exercises.map(x=>({exercise:x.exercise,setIds:x.sets.map(s=>s.id)}))}));
+ // Exercise settings changed during a workout apply to that workout too.
+ function updateLiveExercise(session:Session,e:import('./model').Exercise){
+  if(!canWrite())return false;
+  const current=journal.current.sessions.find(s=>s.id===session.id);
+  const edit=current&&applyLiveEdit(current,e,journal.current.sessions);
+  if(!edit||!backup(edit.session))return false;
+  const entry=edit.session.exercises[edit.exerciseIndex];
+  setSessions(old=>old.map(s=>s.id===session.id?edit.session:s));
+  track(updateDoc(doc(db,'users',scope,'sessions',session.id),{
+   exercises:edit.session.exercises.map(x=>({exercise:x.exercise,setIds:x.sets.map(s=>s.id)})),
+   ...Object.fromEntries(entry.sets.map(x=>[`sets.${x.id}`,x])),
+   ...Object.fromEntries(edit.removed.map(id=>[`sets.${id}`,deleteField()])),
+  }));
+  return true;
  }
  function finish(s:Session){
   if(!canWrite())return false;
@@ -174,5 +182,5 @@ export function useWorkoutStore(){
   finally{clearTimeout(timeout);setLoggingOut(false);}
  }
  const nutrition=useNutritionStore({app,db,scope,canWrite,track,setError});
- return{nutrition,user,ready,settings,sessions,status,error,setError,saveSettings,saveTheme,addSession,editSet,updateLivePreferences,finish,login,logout,updateSessionDetails,deleteSession,restoreSession,pauseSession,resumeSession,hasDeviceWorkouts:needsImport,importDevice,deviceConflicts:!!user?plan.conflicts.length:0};
+ return{nutrition,user,ready,settings,sessions,status,error,setError,saveSettings,saveTheme,addSession,editSet,updateLiveExercise,finish,login,logout,updateSessionDetails,deleteSession,restoreSession,pauseSession,resumeSession,hasDeviceWorkouts:needsImport,importDevice,deviceConflicts:!!user?plan.conflicts.length:0};
 }

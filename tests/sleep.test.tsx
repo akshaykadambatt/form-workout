@@ -4,7 +4,7 @@ import {describe,it,expect,vi,afterEach} from 'vitest';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
 import {bodyDefaults,sleepAverage,sleepHours,sleepText} from '../src/nutrition';
 import {bodySeries} from '../src/progress';
-import {SleepCard,offNutrition} from '../src/FoodViews';
+import {SleepCard,TimeField,offNutrition} from '../src/FoodViews';
 afterEach(cleanup);
 const today='2026-11-14';
 const body={...bodyDefaults,sleep:{'2026-11-14':{bed:'23:30',wake:'07:10',hours:7.67},'2026-11-13':{hours:6},'2026-11-12':{hours:null},'2026-11-01':{hours:9}}};
@@ -32,8 +32,23 @@ describe('sleep',()=>{
   fireEvent.click(screen.getByRole('button',{name:/Save sleep/}));
   expect(saveSleep).toHaveBeenLastCalledWith(today,{bed:null,wake:null,hours:6.5});
   fireEvent.click(screen.getByRole('button',{name:/Log sleep/}));
-  fireEvent.change(screen.getByLabelText('Went to bed'),{target:{value:'23:00'}});fireEvent.change(screen.getByLabelText('Woke up'),{target:{value:'06:45'}});
+  // Bedtime starts on PM and waking on AM, so 11:00 and 6:45 need no switch.
+  fireEvent.change(screen.getByLabelText('Went to bed hour'),{target:{value:'11'}});fireEvent.change(screen.getByLabelText('Went to bed minutes'),{target:{value:'00'}});
+  fireEvent.change(screen.getByLabelText('Woke up hour'),{target:{value:'6'}});fireEvent.change(screen.getByLabelText('Woke up minutes'),{target:{value:'45'}});
   fireEvent.click(screen.getByRole('button',{name:/Save sleep/}));
   expect(saveSleep).toHaveBeenLastCalledWith(today,{bed:'23:00',wake:'06:45',hours:7.75});expect(notify).toHaveBeenLastCalledWith('Sleep logged · 7 h 45 min');
+ });
+ it('types times with an AM/PM switch instead of the clock dialog',()=>{
+  const onChange=vi.fn();
+  const{rerender}=render(<TimeField label="Woke up" value="" onChange={onChange} defaultPeriod="AM"/>);
+  expect(document.querySelector('input[type="time"]')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Woke up hour'),{target:{value:'12'}});expect(onChange).toHaveBeenLastCalledWith('00:00');
+  fireEvent.change(screen.getByLabelText('Woke up minutes'),{target:{value:'3a0'}});expect(onChange).toHaveBeenLastCalledWith('00:30');
+  fireEvent.click(screen.getByRole('radio',{name:'PM'}));expect(onChange).toHaveBeenLastCalledWith('12:30');
+  fireEvent.change(screen.getByLabelText('Woke up hour'),{target:{value:'13'}});expect(onChange).toHaveBeenLastCalledWith('');
+  fireEvent.change(screen.getByLabelText('Woke up minutes'),{target:{value:'75'}});expect(onChange).toHaveBeenLastCalledWith('');
+  rerender(<TimeField label="Woke up" value="21:05" onChange={onChange} defaultPeriod="AM"/>);
+  expect((screen.getByLabelText('Woke up hour') as HTMLInputElement).value).toBe('9');expect((screen.getByLabelText('Woke up minutes') as HTMLInputElement).value).toBe('05');
+  expect(screen.getByRole('radio',{name:'PM'}).getAttribute('aria-checked')).toBe('true');
  });
 });

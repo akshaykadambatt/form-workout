@@ -34,7 +34,13 @@ function dayProps(){return{date:'2026-09-25',today:'2026-09-25',session:null,tem
 describe('day browsing and history controls',()=>{
  it('offers explicit start today and keeps tomorrow blank',()=>{
   const props=dayProps(),{rerender}=render(<DayCard {...props}/>);fireEvent.click(screen.getByRole('button',{name:'Choose workout'}));expect(props.onStart).toHaveBeenCalledOnce();
-  rerender(<DayCard {...props} date="2026-09-26"/>);expect(screen.queryByRole('button',{name:'Choose workout'})).toBeNull();expect(screen.getByText('A blank page. Nothing has been logged.')).toBeTruthy();
+  rerender(<DayCard {...props} date="2026-09-26"/>);expect(screen.queryByRole('button',{name:'Choose workout'})).toBeNull();expect(screen.getByText('Room for tomorrow.')).toBeTruthy();expect(screen.getByText(`Suggested: ${program[4].name.replace(' #',' body ')} · Week 1`)).toBeTruthy();
+ });
+ it('plans a later day without offering to start it',()=>{
+  const props={...dayProps(),onPlan:vi.fn()},{rerender}=render(<DayCard {...props} date="2026-09-26"/>);
+  fireEvent.click(screen.getByRole('button',{name:'Plan workout'}));expect(props.onPlan).toHaveBeenCalledOnce();
+  rerender(<DayCard {...props} date="2026-09-26" planned/>);expect(screen.getByText('PLANNED')).toBeTruthy();expect(screen.getByRole('button',{name:'Change plan'})).toBeTruthy();
+  rerender(<DayCard {...props} date="2026-09-24"/>);expect(screen.queryByRole('button',{name:/plan/i})).toBeNull();
  });
  it('swipes horizontally through dates without treating vertical scrolling as a swipe',()=>{
   const props=dayProps(),{container}=render(<DayCard {...props}/>),hero=container.querySelector('.day-hero')!;

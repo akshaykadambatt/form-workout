@@ -2,7 +2,7 @@
 import React from 'react';
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
-import {createSession,defaults,dateKey,dayOffset,program,type Session} from '../src/model';
+import {createSession,defaults,dateKey,dayOffset,program,plannedPosition,withPlan,type Session} from '../src/model';
 const fixture=vi.hoisted(()=>({store:{} as any}));
 vi.mock('../src/store',()=>({useWorkoutStore:()=>fixture.store}));
 import App from '../src/App';
@@ -28,4 +28,24 @@ it('cancels without starting or moving the program',()=>{
 it('keeps the picker open if starting is rejected and does not offer replacement of an active session',()=>{
  fixture.store.addSession.mockReturnValue(false);const {unmount}=render(<App/>);fireEvent.click(screen.getByRole('button',{name:'Choose workout',exact:true}));fireEvent.click(screen.getByRole('button',{name:'Start lower body 1',exact:true}));expect(screen.getByRole('radiogroup',{name:'Workout'})).toBeTruthy();unmount();
  fixture.store.sessions=[createSession(defaults,[])];render(<App/>);expect(screen.queryByRole('button',{name:'Choose workout',exact:true})).toBeNull();expect(screen.getByRole('button',{name:'Pause',exact:true})).toBeTruthy();
+});
+it('plans tomorrow, previews it, and preselects the plan on the day',()=>{
+ const today=dateKey(),tomorrow=dayOffset(today,1);
+ const{unmount}=render(<App/>);fireEvent.click(screen.getByRole('button',{name:'Next day'}));
+ expect(screen.getByRole('heading',{name:'Suggested for tomorrow'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Choose workout',exact:true})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Plan workout'}));fireEvent.click(screen.getByRole('radio',{name:'Upper body 2',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'Plan upper body 2 for tomorrow'}));
+ const saved=fixture.store.saveSettings.mock.calls[0][0];expect(saved.plans).toEqual({[tomorrow]:3});expect(saved.position).toBe(fixture.store.settings.position);expect(fixture.store.addSession).not.toHaveBeenCalled();
+ unmount();fixture.store.settings=saved;render(<App/>);fireEvent.click(screen.getByRole('button',{name:'Next day'}));
+ expect(screen.getByText('Upper body 2, planned.')).toBeTruthy();expect(screen.getByRole('heading',{name:'Planned for tomorrow'})).toBeTruthy();
+ expect(screen.getAllByText(program[3].exercises[0].name.replace('Eccentric-Accentuated ','')).length).toBeGreaterThan(0);
+});
+it('keeps plans per date and drops past ones',()=>{
+ const settings=withPlan(withPlan({...defaults,plans:{'2026-01-01':2}},'2026-03-02',5,'2026-03-01'),'2026-03-03',1,'2026-03-01');
+ expect(settings.plans).toEqual({'2026-03-02':5,'2026-03-03':1});expect(withPlan(settings,'2026-03-02',null,'2026-03-01').plans).toEqual({'2026-03-03':1});
+ expect(plannedPosition(settings,[],'2026-03-02','2026-03-01')).toEqual({position:5,planned:true});
+ expect(plannedPosition({...defaults,position:4},[],'2026-03-04','2026-03-01')).toEqual({position:4,planned:false});
+ // With a session still open today, tomorrow suggests the one after it.
+ const open=createSession({...defaults,position:2},[],new Date('2026-03-01T09:00:00'));
+ expect(plannedPosition({...defaults,position:2},[open],'2026-03-02','2026-03-01')).toEqual({position:3,planned:false});
 });

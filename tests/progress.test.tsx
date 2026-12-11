@@ -4,7 +4,7 @@ import {describe,it,expect,afterEach} from 'vitest';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
 import {createSession,defaults,type Session} from '../src/model';
 import {bodyDefaults,newEntry} from '../src/nutrition';
-import {allExercises,bodySeries,change,exerciseSeries,sessionVolume,overallProgress,trainedExercises,weeklyVolume,weekStart} from '../src/progress';
+import {allExercises,bodySeries,change,exerciseSeries,indexed,recentWindow,sessionVolume,overallProgress,trainedExercises,weeklyVolume,weekStart} from '../src/progress';
 import {ProgressCard,BodyTrendCard,ExerciseTrend} from '../src/ProgressViews';
 import {offNutrition} from '../src/FoodViews';
 afterEach(cleanup);
@@ -38,13 +38,16 @@ describe('training progress',()=>{
   expect(series.unit).toBe('kg');expect(series.points.map(p=>p.value)).toEqual([45.4,50]);
   expect(sessionVolume([workout(1,100,8)])[0].value).toBe(Math.round(100*.45359237*8*sets));
  });
- it('shows a trend with a metric switch and an all-exercises view',()=>{
+ it('draws every metric as its own line with a legend, and an all-exercises view',()=>{
   render(<ProgressCard sessions={history}/>);
-  expect(screen.getByText(/\+13\.3 .* \(\+10%\) since Oct 1/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('radio',{name:'Top weight'}));
-  expect(screen.getByRole('img',{name:/top weight: Oct 1 100 .*Oct 15 105/})).toBeTruthy();
+  expect(screen.queryByRole('radiogroup')).toBeNull();
+  expect(screen.getByRole('img',{name:/Est\. 1RM: Oct 1 126\.7 .*Oct 15 140 .*Top weight: Oct 1 100 .*Oct 15 105/})).toBeTruthy();
+  const legend=screen.getByRole('list',{name:'Lines on this chart'});
+  expect([...legend.querySelectorAll('li')].map(li=>li.querySelector('span')!.textContent)).toEqual(['Est. 1RM','Top weight','Volume','Reps']);
+  const top=screen.getByRole('button',{name:/Top weight: 105 lb, \+5%/});expect(top.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(top);expect(top.getAttribute('aria-pressed')).toBe('false');
   fireEvent.change(screen.getByRole('combobox'),{target:{value:allExercises}});
-  expect(screen.getByRole('img',{name:/Weekly volume/})).toBeTruthy();expect(screen.queryByRole('radiogroup')).toBeNull();
+  expect(screen.getByRole('img',{name:/Weekly volume/})).toBeTruthy();expect(screen.queryByRole('list',{name:'Lines on this chart'})).toBeNull();
  });
  it('adds volume up per week and keeps the week in progress out of the trend',()=>{
   // Oct 2026: the 5th and 12th are Mondays.
@@ -57,9 +60,9 @@ describe('training progress',()=>{
  });
  it('compares only the sessions the chart shows',()=>{
   const many=Array.from({length:20},(_,i)=>workout(i+1,i===0?500:100+i,8));
-  render(<ProgressCard sessions={many}/>);fireEvent.click(screen.getByRole('radio',{name:'Top weight'}));
-  // The 500 outlier on Oct 1 is older than the 16 sessions shown.
-  expect(screen.getByText(/\+15 .* since Oct 5/)).toBeTruthy();
+  render(<ProgressCard sessions={many}/>);
+  // The 500 outlier on Oct 1 is older than the 16 sessions shown: 104 -> 119.
+  expect(screen.getByRole('button',{name:/Top weight: 119 lb, \+14\.4%/})).toBeTruthy();expect(screen.getByText(/first point since Oct 5/)).toBeTruthy();
  });
  it('averages every exercise against its own start into one score and verdict',()=>{
   // Second exercise: bodyweight-style reps only, going 10 -> 11. First: 100x8 -> 105x10.
@@ -78,19 +81,31 @@ describe('training progress',()=>{
   // These sessions are over four weeks old, so the recent verdict is level.
   expect(screen.getByText('Holding steady')).toBeTruthy();expect(screen.getByText(/\+10\.5% stronger on average since Oct 1/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/1 up · 0 level · 0 down across 1 exercises/}));
-  expect(screen.getByRole('list').textContent).toContain('+10.5%');
+  expect(document.querySelector('.lift-list')!.textContent).toContain('+10.5%');
  });
- it('charts one exercise inside its card, with the same metric switch',()=>{
+ it('charts one exercise inside its card as coloured lines',()=>{
   const{rerender}=render(<ExerciseTrend sessions={history} name={name}/>);
-  expect(screen.getByRole('img',{name:/est\. 1rm: Oct 1 126\.7 .*Oct 15 140/})).toBeTruthy();expect(screen.getByText(/\(\+10%\) since Oct 1/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('radio',{name:'Reps'}));
-  expect(screen.getByRole('img',{name:/reps: Oct 1 /})).toBeTruthy();
+  expect(screen.getByRole('img',{name:/Est\. 1RM: Oct 1 126\.7 .*Oct 15 140.*Reps: Oct 1 /})).toBeTruthy();
+  expect(screen.getByRole('button',{name:/Est\. 1RM: 140 lb, \+10\.5%/})).toBeTruthy();expect(screen.getByRole('button',{name:/Reps: .*, \+25%/})).toBeTruthy();
   rerender(<ExerciseTrend sessions={history} name="Never trained"/>);
   expect(screen.queryByRole('img')).toBeNull();expect(screen.getByText(/appears after you finish a session/)).toBeTruthy();
  });
  it('explains itself before any workout is finished',()=>{
   render(<ProgressCard sessions={[workout(1,100,8,{finishedAt:null})]}/>);
   expect(screen.getByText(/Finish a workout/)).toBeTruthy();
+ });
+});
+
+describe('lines on one axis',()=>{
+ it('indexes each series to its own first point',()=>{
+  expect(indexed([{date:'a',value:0},{date:'b',value:50},{date:'c',value:75}])).toEqual([{date:'b',value:0},{date:'c',value:50}]);
+  expect(indexed([])).toEqual([]);
+ });
+ it('keeps recent weeks but at least two readings of every series',()=>{
+  const daily={key:'k',label:'k',unit:'',color:0,points:Array.from({length:90},(_,i)=>({date:`2026-0${i<31?1:i<59?2:3}-${String(i<31?i+1:i<59?i-30:i-58).padStart(2,'0')}`,value:1}))};
+  const rare={key:'r',label:'r',unit:'',color:1,points:[{date:'2025-12-01',value:1},{date:'2026-01-05',value:2}]};
+  const [a,b]=recentWindow([daily,rare]);expect(b.points).toHaveLength(2);expect(a.points).toHaveLength(90);
+  expect(recentWindow([daily])[0].points).toHaveLength(56);
  });
 });
 
@@ -107,7 +122,11 @@ describe('body and food trends',()=>{
   const{container,rerender}=render(<BodyTrendCard nutrition={offNutrition} today="2026-10-20"/>);
   expect(container.innerHTML).toBe('');
   rerender(<BodyTrendCard nutrition={{...offNutrition,body,days}} today="2026-10-20"/>);
-  expect(screen.getAllByRole('radio').map(r=>r.textContent)).toEqual(['Weight','Waist','Calories','Protein']);
+  const legend=screen.getByRole('list',{name:'Lines on this chart'});
+  expect([...legend.querySelectorAll('li span')].map(r=>r.textContent)).toEqual(['Weight','Waist','Calories','Protein']);
+  expect(screen.getByRole('button',{name:/Weight: 55\.4 kg, \+1\.5%/})).toBeTruthy();
+  // One series alone keeps the plain chart with its value scale.
+  rerender(<BodyTrendCard nutrition={{...offNutrition,body:{...bodyDefaults,measurements:{'2026-10-20':{weightKg:55.4},'2026-10-01':{weightKg:54.6}}}}} today="2026-10-20"/>);
   expect(screen.getByText(/\+0\.8 kg \(\+1%\) since Oct 1/)).toBeTruthy();
  });
 });

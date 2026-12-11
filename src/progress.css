@@ -40,3 +40,30 @@
 .trend-dates{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:6px}
 .progress-card .guide-reference,.progress-card .goal-note{margin:0}
 @media(max-width:700px){.progress-card{padding:16px}.trend-headline strong{font-size:24px}}
+/* Several measures on one chart, with a legend underneath. */
+:root{--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--series-4:#d28e05;--series-5:#e24d8b}
+.multi-trend{display:grid;gap:10px}
+.trend-scale.multi{height:120px}
+.trend-plot.multi{touch-action:pan-y;cursor:crosshair}
+.trend-plot.multi svg{height:120px}
+.multi-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.trend-zero{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
+.trend-crosshair{stroke:var(--muted);stroke-width:1}
+.trend-dot.multi{background:var(--surface);width:8px;height:8px;margin:-4px 0 0 -4px;box-shadow:0 0 0 2px var(--surface)}
+.exercise-trend .trend-dot.multi{background:var(--raised);box-shadow:0 0 0 2px var(--raised)}
+.trend-dot.multi.last{width:9px;height:9px;margin:-4.5px 0 0 -4.5px}
+.trend-tooltip{position:absolute;top:0;transform:translateX(10px);z-index:2;display:grid;gap:3px;min-width:150px;padding:8px 10px;border-radius:var(--radius-small);background:var(--base);color:var(--text);border:var(--border-width) solid var(--line);font-size:12px;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.trend-tooltip.flip{transform:translateX(calc(-100% - 10px))}
+.trend-tooltip span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.trend-tooltip i,.trend-legend i{display:inline-block;width:14px;height:3px;border-radius:2px;flex:none}
+.trend-tooltip small{color:var(--muted)}
+.trend-legend{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}
+.trend-legend button{width:100%;display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:8px;row-gap:1px;padding:7px 10px;min-height:44px;border-radius:var(--radius-small);border:var(--border-width) solid var(--line);background:transparent;color:var(--text);text-align:left;font-size:12px}
+.trend-legend button span{color:var(--muted)}
+.trend-legend button strong{grid-column:2;font-size:14px}
+.trend-legend button small{grid-column:2;color:var(--muted)}
+.trend-legend button small.up{color:var(--lime)}
+.trend-legend button small.down{color:var(--pink)}
+.trend-legend button.off{opacity:.45}
+.trend-legend button.off i{background:var(--muted)!important}
+.multi-trend .guide-reference{margin:0}
