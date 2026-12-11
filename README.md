@@ -12,11 +12,12 @@ A mobile-first workout journal for upper/lower training. Log your sets, adjust w
 - Top-of-screen notifications and a separate floating rest timer.
 - Configurable weight increments, pounds/kilograms, and load conventions.
 - A nine-week, 54-session upper/lower sequence that advances when you finish a workout. Rest days leave the next session waiting.
-- Sleep log for last night: bedtime and wake time, or total hours, with a weekly average and trend.
-- Progress charts for estimated one-rep max, top weight, volume and reps per exercise, plus weight, waist and intake trends.
+- Sleep log for last night: bedtime and wake time typed as hours and minutes with an AM/PM switch, or total hours, with a weekly average and trend.
+- Progress charts that draw estimated one-rep max, top weight, volume and reps per exercise (and weight, waist, sleep and intake) as coloured lines on one chart, each as percent change from its first point, with a legend underneath that shows each latest value and hides or shows a line.
 - Exercise photos, movement guides, tempo notes, supersets, dropsets, and timed sets.
-- Editable exercises, set counts, rep targets, and workout order.
+- Editable exercises, set counts, rep targets, and workout order. Changes made from a workout in progress apply to it immediately, adding or removing unfinished sets and refilling untouched ones; completed sets are never changed.
 - Choose Upper 1/2/3 or Lower 1/2/3 before each workout, with an optional program-week selector and exercise preview. Choices stay local until you start; the next suggestion follows the workout you finish.
+- Plan tomorrow or any later day from Today: browse to the date, pick a workout and preview its exercises. On the day it is preselected. Plans don't move the program sequence.
 - Explicit Start, Pause, Resume, and Finish controls. Finishing never starts another workout.
 - Swipeable day cards and a monthly calendar with one upper/lower color per date.
 - Full history with view, set editing, date/name editing, and recoverable deletion.
@@ -63,6 +64,10 @@ npm run dev
 The personal deployment is restricted to its owner's Google account. Sign in before logging. Workouts from the older device-only mode are uploaded automatically when signed in and online; original device copies are retained. Existing cloud records are never replaced by this import. Conflicting program slots are flagged for review and can be exported under **Routine → Export device backups**. In the app, choose a starting week and session under **Routine**, then enter your own weights as you train.
 
 To use a separate Firebase project, register a web app and replace `src/firebase-config.json` with its web configuration. Update the owner email in `src/store.ts`, `firestore.rules`, and `tests/rules-check.mjs`, along with the Google provider settings in `firebase.json`. Deploy rules before using cloud storage.
+
+## AI assistant connector
+
+[`mcp/`](mcp/README.md) holds a local MCP server for Claude or Gemini CLI. It answers questions about your workouts, lifts, food, sleep and weight, and can log food, sleep and measurements. Setup needs a Firebase service-account key kept outside the repository.
 
 ## Stack
 

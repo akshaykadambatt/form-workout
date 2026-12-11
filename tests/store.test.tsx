@@ -8,7 +8,7 @@ const mock=vi.hoisted(()=>({
  rows:new Map<string,any>(),listeners:new Map<string,Function>(),cache:false,gate:null as Promise<void>|null,beforeTransaction:null as (()=>void)|null,
  emit:()=>{},
 }));
-const firestore=vi.hoisted(()=>({setDoc:vi.fn(),updateDoc:vi.fn(),runTransaction:vi.fn(),waitForPendingWrites:vi.fn(),writeBatch:vi.fn()}));
+const firestore=vi.hoisted(()=>({deleteField:()=>({deleted:true}),setDoc:vi.fn(),updateDoc:vi.fn(),runTransaction:vi.fn(),waitForPendingWrites:vi.fn(),writeBatch:vi.fn()}));
 const authMocks=vi.hoisted(()=>({signOut:vi.fn(),signInWithPopup:vi.fn()}));
 vi.mock('firebase/app',()=>({getApps:()=>[],initializeApp:()=>({})}));
 vi.mock('firebase/auth',()=>({getAuth:()=>mock.auth,GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:authMocks.signInWithPopup,signOut:authMocks.signOut,onAuthStateChanged:(_:any,cb:any)=>{mock.authListener=cb;return()=>{};}}));
@@ -34,7 +34,7 @@ beforeEach(()=>{
   else cb({docs:[...mock.rows].filter(([key])=>key.startsWith(path+'/')).map(([,v])=>({data:()=>v})),metadata});
  });
  firestore.setDoc.mockImplementation(async(path,data,options)=>{mock.rows.set(path,options?.merge?{...mock.rows.get(path),...data}:data);mock.emit();await mock.gate;});
- firestore.updateDoc.mockImplementation(async(path,data)=>{const old=mock.rows.get(path);const next=structuredClone(old);Object.entries(data).forEach(([key,v])=>{if(key.startsWith('sets.'))next.sets[key.slice(5)]=v;else next[key]=v;});mock.rows.set(path,next);mock.emit();await mock.gate;});
+ firestore.updateDoc.mockImplementation(async(path,data)=>{const old=mock.rows.get(path);const next=structuredClone(old);Object.entries(data).forEach(([key,v])=>{if(key.startsWith('sets.')){if((v as any)?.deleted)delete next.sets[key.slice(5)];else next.sets[key.slice(5)]=v;}else next[key]=v;});mock.rows.set(path,next);mock.emit();await mock.gate;});
  firestore.runTransaction.mockImplementation(async(_:any,callback:Function)=>{
   mock.beforeTransaction?.();const writes:Array<[string,any]>=[];
   await callback({get:async(path:string)=>({exists:()=>mock.rows.has(path),data:()=>mock.rows.get(path)}),set:(path:string,data:any)=>writes.push([path,data])});
@@ -71,6 +71,17 @@ describe('Firebase-first workout journal',()=>{
   await act(async()=>{result.current.editSet(s,0,0,{...s.exercises[0].sets[0],done:true,segments:[{weight:150,reps:8}]});expect(result.current.finish(s)).toBe(true);});
   expect(activeSession(result.current.sessions)).toBeNull();expect(result.current.sessions).toHaveLength(2);expect(result.current.settings.position).toBe(4);
   expect(mock.rows.get(sessionPath(s.id)).sets[s.exercises[0].sets[0].id].segments).toEqual([{weight:150,reps:8}]);expect(mock.rows.get(sessionPath(old.id))).toEqual(packed(old));
+ });
+ it('applies exercise settings to the workout in progress and saves its sets',async()=>{
+  const s=createSession(defaults,[],new Date(2026,0,2)),e=s.exercises[0].exercise;mock.rows.set(sessionPath(s.id),packed(s));
+  const {result}=mount();await waitFor(()=>expect(result.current.ready).toBe(true));
+  await act(async()=>{expect(result.current.updateLiveExercise(s,{...e,sets:e.sets+1,reps:'6'})).toBe(true);});
+  let saved=mock.rows.get(sessionPath(s.id));
+  expect(saved.exercises[0].exercise).toMatchObject({sets:e.sets+1,reps:'6'});expect(saved.exercises[0].setIds).toHaveLength(e.sets+1);
+  saved.exercises[0].setIds.forEach((id:string)=>expect(saved.sets[id].segments[0].reps).toBe(6));
+  expect(result.current.sessions[0].exercises[0].sets).toHaveLength(e.sets+1);
+  await act(async()=>{expect(result.current.updateLiveExercise(result.current.sessions[0],{...e,sets:1})).toBe(true);});
+  saved=mock.rows.get(sessionPath(s.id));expect(saved.exercises[0].setIds).toHaveLength(1);expect(Object.keys(saved.sets)).toHaveLength(packed(s).exercises.reduce((n:number,x:any)=>n+x.setIds.length,0)-e.sets+1);
  });
  it('blocks duplicate dates and starting alongside an active session',async()=>{
   const s=createSession(defaults,[],new Date(2026,0,1));mock.rows.set(sessionPath(s.id),packed(s));const {result}=mount();await waitFor(()=>expect(result.current.ready).toBe(true));

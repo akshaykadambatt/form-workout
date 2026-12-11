@@ -1,0 +1,22 @@
+{
+  "name": "form-journal-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MCP server that lets Claude or Gemini read your Form workout and food journal, and log food, sleep and measurements.",
+  "type": "module",
+  "bin": {
+    "form-journal-mcp": "server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/journal-check.mjs tests/server-check.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "firebase-admin": "^14.6.0",
+    "zod": "^3.25.76"
+  }
+}

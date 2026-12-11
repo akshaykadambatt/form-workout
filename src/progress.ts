@@ -87,3 +87,21 @@ export function bodySeries(body:Body,days:Record<string,FoodDay>,metric:BodyMetr
  // Today is left out until it is over, so a half-logged day does not read as a drop.
  return Object.values(days).filter(d=>d.date<today&&dayEntries(d).length).map(d=>({date:d.date,value:Math.round(dayTotals(d)[metric])})).filter(p=>p.value>0).sort((a,b)=>a.date.localeCompare(b.date));
 }
+
+// ---------- Several measures on one chart ----------
+// Measures in different units share one axis as percent change from their own
+// first point in view (an index), never as a second y-axis. `color` is a fixed
+// slot per measure, so hiding one line never repaints the others.
+export type Series={key:string;label:string;unit:string;color:number;points:Point[]};
+export function indexed(points:Point[]):Point[]{
+ const base=points.find(p=>p.value)?.value;
+ return base?points.filter(p=>p.date>=points.find(q=>q.value)!.date).map(p=>({date:p.date,value:round1((p.value/base-1)*100)})):[];
+}
+// The last `days` days up to the newest reading, widened so every series keeps
+// at least its last two readings.
+export function recentWindow(series:Series[],days=56):Series[]{
+ const last=series.flatMap(s=>s.points.map(p=>p.date)).sort().pop();
+ if(!last)return series;
+ const start=series.reduce((from,s)=>{const keep=s.points[Math.max(0,s.points.length-2)]?.date;return keep&&keep<from?keep:from;},dayOffset(last,-days+1));
+ return series.map(s=>({...s,points:s.points.filter(p=>p.date>=start)}));
+}

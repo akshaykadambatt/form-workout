@@ -112,6 +112,24 @@ export function FuelCard({nutrition,today,onLog,onSettings}:{nutrition:Nutrition
 }
 
 const clock12=(t?:string|null)=>t?new Date(`2000-01-01T${t}:00`).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';
+// Hour and minute boxes with an AM/PM switch. Android's clock dialog can push
+// its OK button off narrow screens, so times are typed instead. `value` and
+// `onChange` use 24-hour "HH:MM"; an incomplete time reads as ''.
+export function TimeField({label,value,onChange,defaultPeriod}:{label:string;value:string;onChange:(v:string)=>void;defaultPeriod:'AM'|'PM'}){
+ const parse=(v:string)=>{const m=/^(\d{1,2}):(\d{2})$/.exec(v);if(!m)return null;const h=Number(m[1]);return{hour:String(h%12||12),minute:m[2],period:(h<12?'AM':'PM') as 'AM'|'PM'};};
+ const initial=parse(value);
+ const[hour,setHour]=useState(initial?.hour||''),[minute,setMinute]=useState(initial?.minute||''),[period,setPeriod]=useState<'AM'|'PM'>(initial?.period||defaultPeriod);
+ const to24=(h:string,m:string,p:'AM'|'PM')=>{const hh=Number(h),mm=m===''?0:Number(m);if(!/^\d{1,2}$/.test(h)||hh<1||hh>12||!/^\d{0,2}$/.test(m)||mm>59)return'';return `${String(hh%12+(p==='PM'?12:0)).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;};
+ useEffect(()=>{if(value===to24(hour,minute,period))return;const p=parse(value);if(p){setHour(p.hour);setMinute(p.minute);setPeriod(p.period);}else if(!value){setHour('');setMinute('');}},[value]);
+ const update=(h:string,m:string,p:'AM'|'PM')=>{setHour(h);setMinute(m);setPeriod(p);onChange(to24(h,m,p));};
+ const digits=(v:string)=>v.replace(/\D/g,'').slice(0,2);
+ return <fieldset className="time-field"><legend>{label}</legend><div className="time-inputs">
+  <input type="text" inputMode="numeric" autoComplete="off" maxLength={2} placeholder="hh" aria-label={`${label} hour`} value={hour} onChange={e=>update(digits(e.target.value),minute,period)}/>
+  <span aria-hidden="true">:</span>
+  <input type="text" inputMode="numeric" autoComplete="off" maxLength={2} placeholder="mm" aria-label={`${label} minutes`} value={minute} onChange={e=>update(hour,digits(e.target.value),period)} onBlur={()=>{if(/^\d$/.test(minute))update(hour,minute.padStart(2,'0'),period);}}/>
+  <div className="time-period" role="radiogroup" aria-label={`${label} AM or PM`}>{(['AM','PM'] as const).map(p=><button key={p} type="button" role="radio" aria-checked={period===p} className={period===p?'selected':''} onClick={()=>update(hour,minute,p)}>{p}</button>)}</div>
+ </div></fieldset>;
+}
 // Last night's sleep, filed under the morning you woke. Shown on Today.
 export function SleepCard({nutrition,today,ready,notify}:{nutrition:NutritionStore;today:string;ready:boolean;notify:(s:string)=>void}){
  const saved=nutrition.body.sleep?.[today],logged=saved&&saved.hours?saved:null,average=sleepAverage(nutrition.body,today);
@@ -121,8 +139,8 @@ export function SleepCard({nutrition,today,ready,notify}:{nutrition:NutritionSto
  return <section className="fuel-card sleep-card" aria-label="Last night’s sleep"><div className="fuel-head"><div><span className="tiny">LAST NIGHT’S SLEEP</span><h3>{logged?sleepText(logged.hours!):'Not logged'}{logged?.bed&&logged.wake&&<small> {clock12(logged.bed)} to {clock12(logged.wake)}</small>}</h3></div><button className="secondary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Moon size={16}/> {logged?'Edit':'Log sleep'}</button></div>
   {average&&<p className="goal-note">{average.nights}-night average {sleepText(average.hours)}.{average.hours<7?' Under 7 hours makes it harder to recover and gain muscle.':''}</p>}
   {open&&<form className="sleep-form" onSubmit={e=>{e.preventDefault();if(total===null)return;if(nutrition.saveSleep(today,{bed:fromTimes?bed:null,wake:fromTimes?wake:null,hours:total})){setOpen(false);notify(`Sleep logged · ${sleepText(total)}`);}}}>
-   <div className="form-grid"><label>Went to bed<input type="time" value={bed} onChange={e=>setBed(e.target.value)}/></label><label>Woke up<input type="time" value={wake} onChange={e=>setWake(e.target.value)}/></label><label>Or total hours<input type="number" inputMode="decimal" min="0.25" max="24" step="0.25" value={fromTimes?'':hours} placeholder={fromTimes?String(fromTimes):'7.5'} disabled={!!fromTimes} onChange={e=>setHours(e.target.value)}/></label></div>
-   <p className="guide-reference">Enter both times, or just the hours you slept. {fromTimes?`That is ${sleepText(fromTimes)}.`:'A wake time earlier than bedtime counts as the next morning.'}</p>
+   <div className="form-grid"><TimeField label="Went to bed" value={bed} onChange={setBed} defaultPeriod="PM"/><TimeField label="Woke up" value={wake} onChange={setWake} defaultPeriod="AM"/><label>Or total hours<input type="number" inputMode="decimal" min="0.25" max="24" step="0.25" value={fromTimes?'':hours} placeholder={fromTimes?String(fromTimes):'7.5'} disabled={!!fromTimes} onChange={e=>setHours(e.target.value)}/></label></div>
+   <p className="guide-reference">Type both times and pick AM or PM, or just enter the hours you slept. {fromTimes?`That is ${sleepText(fromTimes)}.`:'A wake time earlier than bedtime counts as the next morning.'}</p>
    <div className="food-actions"><button type="submit" className="secondary" disabled={!ready||total===null}>Save sleep <Check size={16}/></button>{logged&&<button type="button" className="text-button" disabled={!ready} onClick={()=>{if(nutrition.saveSleep(today,{hours:null})){setOpen(false);notify('Sleep entry cleared.');}}}><Trash2 size={15}/> Clear</button>}</div>
   </form>}
  </section>;

@@ -6,23 +6,49 @@ export type Segment={weight:number|null;reps:number|null};
 export type SetLog={id:string;segments:Segment[];done:boolean;skipped:boolean;autofillEligible?:boolean};
 export type ExerciseLog={exercise:Exercise;sets:SetLog[]};
 export type Session={id:string;index:number;cycle:number;week:number;name:string;kind:string;date:string;startedAt:number;finishedAt:number|null;exercises:ExerciseLog[];status?:'active'|'paused'|'completed';resumedAt?:number;deletedAt?:number|null;label?:string;timeZone?:string};
-export type Settings={position:number;cycle:number;overrides:Record<string,Partial<Exercise>>;orders?:Record<string,string[]>;onboarded:boolean;theme?:string;sequenceChosenAt?:number};
+// plans: workouts chosen ahead of time, as program positions keyed by date.
+export type Settings={position:number;cycle:number;overrides:Record<string,Partial<Exercise>>;orders?:Record<string,string[]>;onboarded:boolean;theme?:string;sequenceChosenAt?:number;plans?:Record<string,number>};
 export const defaults:Settings={position:0,cycle:1,overrides:{},onboarded:false};
 export const dateKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export function targets(e:Exercise):Array<number|null>{if(e.timed)return[30];return e.reps.split('/').map(s=>s.toUpperCase().includes('AMRAP')?null:Number(s.split('-')[0])||null);}
 export function effective(e:Exercise,s:Settings):Exercise{return{...e,...s.overrides[e.id],id:e.id};}
 export function ordered(t:Template,s:Settings):Exercise[]{const ids=s.orders?.[t.id];return t.exercises.map(e=>effective(e,s)).sort((a,b)=>ids?ids.indexOf(a.id)-ids.indexOf(b.id):0).filter(e=>e.sets>0);}
+// A fresh set: the matching set from the last session with this exercise,
+// else any usable set from it, else the program target.
+function prefilledSet(e:Exercise,past:ExerciseLog[],i:number,id=`${e.id}-${i}`):SetLog{
+ const usable=(s:SetLog|undefined)=>s?.done&&!s.skipped&&s.segments.length===targets(e).length&&validSet(s,e);
+ const previous=past.map(x=>x.sets[i]).find(usable)||past.flatMap(x=>x.sets).find(usable);
+ return{id,done:false,skipped:false,autofillEligible:true,segments:previous?previous.segments.map(v=>({...v})):targets(e).map(n=>({weight:e.mode==='bodyweight'?0:null,reps:n}))};
+}
 export function createSession(settings:Settings,history:Session[],now=new Date()):Session{
  const template=program[settings.position];
  return{id:`session-${crypto.randomUUID()}`,index:settings.position,cycle:settings.cycle,week:template.week,name:template.name,kind:template.kind,date:dateKey(now),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,status:'active',startedAt:now.getTime(),finishedAt:null,exercises:ordered(template,settings).map(raw=>{
   const e=effective(raw,settings);
   const past=previousExercises(e,history,now.getTime());
-  return{exercise:e,sets:Array.from({length:e.sets},(_,i)=>{
-   const usable=(s:SetLog|undefined)=>s?.done&&!s.skipped&&s.segments.length===targets(e).length&&validSet(s,e);
-   const previous=past.map(x=>x.sets[i]).find(usable)||past.flatMap(x=>x.sets).find(usable);
-   return{id:`${e.id}-${i}`,done:false,skipped:false,autofillEligible:true,segments:previous?previous.segments.map(v=>({...v})):targets(e).map(n=>({weight:e.mode==='bodyweight'?0:null,reps:n}))};
-  })};
+  return{exercise:e,sets:Array.from({length:e.sets},(_,i)=>prefilledSet(e,past,i))};
  })};
+}
+export type LiveEdit={session:Session;exerciseIndex:number;removed:string[]};
+// Applies exercise settings to a workout in progress, as if it had been
+// started with them. Completed and skipped sets are never touched. Sets you
+// edited keep their numbers unless the exercise, unit or load type changed.
+// Untouched sets are refilled from your history for the new settings. Extra
+// sets are added at the end; removed sets come off the end, unfinished only.
+export function applyLiveEdit(session:Session,edited:Exercise,history:Session[]):LiveEdit|null{
+ const exerciseIndex=session.exercises.findIndex(x=>x.exercise.id===edited.id);
+ if(exerciseIndex<0||session.finishedAt||session.deletedAt)return null;
+ const entry=session.exercises[exerciseIndex],before=entry.exercise,e:Exercise={...before,...edited,id:before.id};
+ const changedKind=!sameExercise(before,e)||targets(before).length!==targets(e).length;
+ const past=previousExercises(e,history.filter(s=>s.id!==session.id),session.startedAt);
+ const kept=entry.sets.map((s,i)=>s.done||s.skipped||(!s.autofillEligible&&!changedKind)?s:prefilledSet(e,past,i,s.id));
+ const wanted=Math.max(0,Math.min(12,Math.floor(e.sets)||0)),removed:string[]=[];
+ while(kept.length>wanted&&!kept[kept.length-1].done&&!kept[kept.length-1].skipped)removed.push(kept.pop()!.id);
+ const taken=new Set(session.exercises.flatMap(x=>x.sets.map(s=>s.id)));
+ for(let i=kept.length;i<wanted;i++){
+  let id=`${e.id}-${i}`;for(let n=2;taken.has(id);n++)id=`${e.id}-${i}-${n}`;
+  taken.add(id);kept.push(prefilledSet(e,past,i,id));
+ }
+ return{exerciseIndex,removed,session:{...session,exercises:session.exercises.map((x,i)=>i===exerciseIndex?{exercise:e,sets:kept}:x)}};
 }
 export function completeSession(s:Session):Session{return{...s,status:'completed',finishedAt:Date.now(),exercises:s.exercises.map(e=>({...e,sets:e.sets.map(x=>({...x,skipped:!x.done}))}))};}
 export function nextPosition(s:Session):Pick<Settings,'position'|'cycle'>{return{position:(s.index+1)%program.length,cycle:s.cycle+(s.index===program.length-1?1:0)};}
@@ -86,3 +112,18 @@ export function calendarDays(month:string){
  return Array.from({length:count},(_,i)=>dayOffset(dateKey(start),i));
 }
 export function sessionOnDate(sessions:Session[],date:string){return sessions.filter(s=>!s.deletedAt&&s.date===date).sort((a,b)=>Number(!!b.finishedAt)-Number(!!a.finishedAt)||b.startedAt-a.startedAt)[0]||null;}
+
+// The workout for a day: a plan made for it, else today's next workout, else
+// for later days the one after any session still open today.
+export function plannedPosition(settings:Settings,sessions:Session[],date:string,today=dateKey()):{position:number;planned:boolean}{
+ const plan=settings.plans?.[date];
+ if(typeof plan==='number'&&program[plan])return{position:plan,planned:true};
+ const open=date>today?sessions.find(s=>s.date===today&&!s.deletedAt&&!s.finishedAt):undefined;
+ return{position:open?nextPosition(open).position:settings.position,planned:false};
+}
+// Sets or clears a plan; plans for days already past are dropped.
+export function withPlan(settings:Settings,date:string,position:number|null,today=dateKey()):Settings{
+ const plans=Object.fromEntries(Object.entries(settings.plans||{}).filter(([d])=>d>=today&&d!==date));
+ if(position!==null)plans[date]=position;
+ return{...settings,plans};
+}
