@@ -9,7 +9,8 @@ A mobile-first workout journal for upper/lower training. Log your sets, adjust w
 - Per-set weight, reps, and completion tracking with large touch controls.
 - Previous completed weights and reps prefilled when starting a workout, with program targets kept visible.
 - Optional progression review and autofill after two successful matching workouts; completed and manually edited sets are preserved.
-- Top-of-screen notifications and a separate floating rest timer.
+- Top-of-screen notifications and a separate floating rest timer, with a soft chime at each full minute and a longer one when the rest ends.
+- Flag an exercise that causes pain in Exercise settings: it is greyed out in every unfinished workout and in Routine until you turn the flag off. Flags leave program targets unchanged.
 - Configurable weight increments, pounds/kilograms, and load conventions.
 - A nine-week, 54-session upper/lower sequence that advances when you finish a workout. Rest days leave the next session waiting.
 - Sleep log for last night: bedtime and wake time typed as hours and minutes with an AM/PM switch, or total hours, with a weekly average and trend.

@@ -1,0 +1,16 @@
+/* Exercises flagged for pain: greyed out, with an amber marker, until unflagged. */
+:root{--flag:#ffab66}
+.app .exercise-card.flagged{border-color:var(--flag);border-style:dashed;background:color-mix(in srgb,var(--surface) 60%,var(--base))}
+.flagged .exercise-name strong{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}
+.flagged .exercise-index{color:var(--flag)!important;display:grid;place-items:center}
+.flagged .exercise-thumb{filter:grayscale(1);opacity:.4}
+.flagged .set-table{opacity:.5}
+.flag-badge{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:3px 9px;border:1px solid var(--flag);border-radius:var(--radius-pill);color:var(--flag);font-size:12px;font-weight:500;line-height:1.3}
+.flag-note{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;margin:0 0 14px;padding:10px 14px;border-left:3px solid var(--flag);background:var(--raised);border-radius:var(--radius-small);font-size:13px}
+.flag-note p{margin:0;color:var(--text)}
+.routine-exercise.flagged strong{color:var(--muted);text-decoration:line-through}
+.pain-toggle{display:flex;align-items:center;gap:13px;margin:18px 0;padding:13px 15px;border:var(--border-width,1px) solid var(--line);border-radius:var(--radius-small);background:var(--raised);cursor:pointer}
+.pain-toggle.on{border-color:var(--flag)}
+.pain-toggle input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--flag)}
+.pain-toggle strong{display:block;font-size:15px;font-weight:500;color:var(--text)}
+.pain-toggle small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
