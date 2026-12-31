@@ -7,7 +7,9 @@ export type SetLog={id:string;segments:Segment[];done:boolean;skipped:boolean;au
 export type ExerciseLog={exercise:Exercise;sets:SetLog[]};
 export type Session={id:string;index:number;cycle:number;week:number;name:string;kind:string;date:string;startedAt:number;finishedAt:number|null;exercises:ExerciseLog[];status?:'active'|'paused'|'completed';resumedAt?:number;deletedAt?:number|null;label?:string;timeZone?:string};
 // plans: workouts chosen ahead of time, as program positions keyed by date.
-export type Settings={position:number;cycle:number;overrides:Record<string,Partial<Exercise>>;orders?:Record<string,string[]>;onboarded:boolean;theme?:string;sequenceChosenAt?:number;plans?:Record<string,number>};
+// painFlags: movements to avoid for now, keyed by movement. Kept apart from
+// overrides, which would freeze targets that change from week to week.
+export type Settings={position:number;cycle:number;overrides:Record<string,Partial<Exercise>>;orders?:Record<string,string[]>;onboarded:boolean;theme?:string;sequenceChosenAt?:number;plans?:Record<string,number>;painFlags?:Record<string,true>};
 export const defaults:Settings={position:0,cycle:1,overrides:{},onboarded:false};
 export const dateKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export function targets(e:Exercise):Array<number|null>{if(e.timed)return[30];return e.reps.split('/').map(s=>s.toUpperCase().includes('AMRAP')?null:Number(s.split('-')[0])||null);}
@@ -103,6 +105,13 @@ export function sequenceSettings(settings:Settings,sessions:Session[]):Settings{
  if(!latest||(settings.sequenceChosenAt||0)>=latest.finishedAt!)return settings;
  const next=nextPosition(latest);
  return{...settings,...next,onboarded:true};
+}
+// A swapped-in movement has its own flag; the one it replaced keeps its own.
+export const movementId=(e:Exercise)=>e.referenceId||e.id;
+export const isFlagged=(e:Exercise,s:Settings)=>!!s.painFlags?.[movementId(e)];
+export function withPainFlag(s:Settings,e:Exercise,on:boolean):Settings{
+ const{[movementId(e)]:_,...rest}=s.painFlags||{};
+ return{...s,painFlags:on?{...rest,[movementId(e)]:true}:rest};
 }
 export function dayOffset(date:string,amount:number){const d=new Date(`${date}T12:00:00`);d.setDate(d.getDate()+amount);return dateKey(d);}
 export function validDate(date:string){const d=new Date(`${date}T12:00:00`);return /^\d{4}-\d{2}-\d{2}$/.test(date)&&!Number.isNaN(d.getTime())&&dateKey(d)===date;}

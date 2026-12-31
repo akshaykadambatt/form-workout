@@ -13,6 +13,7 @@ export function applyTheme(id?:string){
  Object.entries(colors).forEach(([key,value])=>root.style.setProperty('--'+key,value));
  // Chart lines: a colour-blind-checked categorical order, stepped for light or dark.
  (t.mode==='dark'?chartDark:chartLight).forEach((c,i)=>root.style.setProperty(`--series-${i+1}`,c));
+ root.style.setProperty('--flag',t.mode==='dark'?'#ffab66':'#a8480a');
  root.style.setProperty('--radius',t.radius+'px');root.style.setProperty('--radius-small',t.small+'px');root.style.setProperty('--radius-pill',t.pill+'px');root.style.setProperty('--border-width',t.border+'px');
  root.style.colorScheme=t.mode;root.dataset.theme=t.id;
  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',t.base);
