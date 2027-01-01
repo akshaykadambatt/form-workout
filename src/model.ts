@@ -8,12 +8,44 @@ export type ExerciseLog={exercise:Exercise;sets:SetLog[]};
 export type Session={id:string;index:number;cycle:number;week:number;name:string;kind:string;date:string;startedAt:number;finishedAt:number|null;exercises:ExerciseLog[];status?:'active'|'paused'|'completed';resumedAt?:number;deletedAt?:number|null;label?:string;timeZone?:string};
 // plans: workouts chosen ahead of time, as program positions keyed by date.
 // painFlags: movements to avoid for now, keyed by movement. Kept apart from
-// overrides, which would freeze targets that change from week to week.
+// overrides, which hold edits to an exercise's own settings.
 export type Settings={position:number;cycle:number;overrides:Record<string,Partial<Exercise>>;orders?:Record<string,string[]>;onboarded:boolean;theme?:string;sequenceChosenAt?:number;plans?:Record<string,number>;painFlags?:Record<string,true>};
 export const defaults:Settings={position:0,cycle:1,overrides:{},onboarded:false};
 export const dateKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export function targets(e:Exercise):Array<number|null>{if(e.timed)return[30];return e.reps.split('/').map(s=>s.toUpperCase().includes('AMRAP')?null:Number(s.split('-')[0])||null);}
-export function effective(e:Exercise,s:Settings):Exercise{return{...e,...s.overrides[e.id],id:e.id};}
+// Overrides hold only the fields you changed, so everything else keeps
+// following the program from week to week.
+const programRows=new Map(program.flatMap(t=>t.exercises).map(e=>[`${e.id}:${e.sourceRow}`,e as Exercise]));
+const swapFields=['name','referenceId','note','mode','timed','convention','step'] as const;
+type Fields=Record<string,unknown>;
+const isSwapped=(id:string,o:Partial<Exercise>)=>!!o.referenceId&&o.referenceId!==id;
+// Older versions saved the whole exercise, which froze one week's targets for
+// every week. Those still name the program row they came from, so what matches
+// that row was never edited. A swapped-in movement keeps all its own details.
+export function ownSettings(id:string,o:Partial<Exercise>={}):Partial<Exercise>{
+ const row=o.sourceRow===undefined?undefined:programRows.get(`${id}:${o.sourceRow}`) as Fields|undefined;
+ if(!row)return o;
+ const swapped=isSwapped(id,o);
+ return Object.fromEntries(Object.entries(o).filter(([k,v])=>!['id','sourceName','sourceRow'].includes(k)&&(swapped&&(swapFields as readonly string[]).includes(k)||v!==row[k]&&(swapped||k!=='referenceId'))));
+}
+// Saves what changed between opening and saving the settings dialog. Setting a
+// field back to the program's value makes it follow the program again.
+export function withExerciseEdit(s:Settings,before:Exercise,after:Exercise):{settings:Settings;changes:Partial<Exercise>}{
+ const id=before.id,a=before as Fields,b=after as Fields,swapChanged=movementId(before)!==movementId(after);
+ const keys=Object.keys(after).filter(k=>a[k]!==b[k]||swapChanged&&(swapFields as readonly string[]).includes(k));
+ if(!keys.length)return{settings:s,changes:{}};
+ const changes:Fields=Object.fromEntries(keys.map(k=>[k,b[k]])),own:Fields={...ownSettings(id,s.overrides[id]),...changes};
+ const swapped=isSwapped(id,own),row=programRows.get(`${id}:${before.sourceRow}`) as Fields|undefined;
+ const original=program.flatMap(t=>t.exercises).find(e=>e.id===id) as Fields|undefined;
+ if(!swapped)delete own.referenceId;
+ for(const k of keys){
+  const swapField=(swapFields as readonly string[]).includes(k);
+  if(!(swapped&&swapField)&&(own[k]===row?.[k]||swapChanged&&swapField&&own[k]===original?.[k]))delete own[k];
+ }
+ const{[id]:_,...overrides}=s.overrides;
+ return{settings:{...s,overrides:Object.keys(own).length?{...overrides,[id]:own as Partial<Exercise>}:overrides},changes:changes as Partial<Exercise>};
+}
+export function effective(e:Exercise,s:Settings):Exercise{return{...e,...ownSettings(e.id,s.overrides[e.id]),id:e.id};}
 export function ordered(t:Template,s:Settings):Exercise[]{const ids=s.orders?.[t.id];return t.exercises.map(e=>effective(e,s)).sort((a,b)=>ids?ids.indexOf(a.id)-ids.indexOf(b.id):0).filter(e=>e.sets>0);}
 // A fresh set: the matching set from the last session with this exercise,
 // else any usable set from it, else the program target.
