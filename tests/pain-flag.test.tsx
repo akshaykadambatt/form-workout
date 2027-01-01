@@ -38,7 +38,17 @@ describe('pain flags',()=>{
  it('saves a flag together with other changes, and nothing when nothing changed',()=>{
   render(<App/>);openSettings();save();expect(fixture.store.saveSettings).not.toHaveBeenCalled();
   openSettings();fireEvent.click(toggle());fireEvent.change(screen.getByLabelText('Sets'),{target:{value:'2'}});save();
-  const saved=fixture.store.saveSettings.mock.calls[0][0];expect(saved.painFlags).toEqual({[squat.id]:true});expect(saved.overrides[squat.id].sets).toBe(2);expect(fixture.store.updateLiveExercise).toHaveBeenCalledOnce();
+  const saved=fixture.store.saveSettings.mock.calls[0][0];expect(saved.painFlags).toEqual({[squat.id]:true});expect(saved.overrides).toEqual({[squat.id]:{sets:2}});expect(fixture.store.updateLiveExercise).toHaveBeenCalledOnce();
+ });
+ it('sends only the edited fields to the workout in progress when opened from another week',()=>{
+  const week2=program.findIndex((t,i)=>i>0&&t.exercises.some(e=>e.id===squat.id&&e.reps!==squat.reps));
+  render(<App/>);fireEvent.click(screen.getAllByRole('button',{name:'Routine'})[0]);
+  const week=[...document.querySelectorAll<HTMLButtonElement>('.week-picker button')][program[week2].week-1];fireEvent.click(week);
+  const rows=[...document.querySelectorAll<HTMLButtonElement>('.routine-edit')].filter(b=>b.textContent!.startsWith('Back Squat'));expect(rows.length).toBeGreaterThan(0);
+  const row=rows.find(b=>!b.textContent!.includes(`× ${squat.reps} `))!;fireEvent.click(row);
+  fireEvent.change(screen.getByLabelText('Weight increment'),{target:{value:'2.5'}});save();
+  expect(fixture.store.saveSettings.mock.calls[0][0].overrides).toEqual({[squat.id]:{step:2.5}});
+  expect(fixture.store.updateLiveExercise).toHaveBeenCalledOnce();expect(fixture.store.updateLiveExercise.mock.calls[0][1]).toMatchObject({step:2.5,reps:squat.reps});
  });
  it('does not mark finished workouts',()=>{
   const s=createSession(defaults,[]);s.exercises[0].sets[0].done=true;

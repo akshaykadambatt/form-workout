@@ -81,7 +81,17 @@ export function exerciseHistory(sessions, name, {from, to} = {}) {
 }
 
 // ---------- Program ----------
-const effective = (e, settings) => ({...e, ...(settings?.overrides?.[e.id] || {}), id: e.id});
+// Mirrors ownSettings in src/model.ts: older overrides hold the whole exercise,
+// so keep only what differs from the program row they were saved from.
+const programRows = new Map(program.flatMap(t => t.exercises).map(e => [`${e.id}:${e.sourceRow}`, e]));
+const swapFields = ['name', 'referenceId', 'note', 'mode', 'timed', 'convention', 'step'];
+function ownSettings(id, o = {}) {
+  const row = programRows.get(`${id}:${o.sourceRow}`);
+  if (!row) return o;
+  const swapped = !!o.referenceId && o.referenceId !== id;
+  return Object.fromEntries(Object.entries(o).filter(([k, v]) => !['id', 'sourceName', 'sourceRow'].includes(k) && ((swapped && swapFields.includes(k)) || (v !== row[k] && (swapped || k !== 'referenceId')))));
+}
+const effective = (e, settings) => ({...e, ...ownSettings(e.id, settings?.overrides?.[e.id]), id: e.id});
 export function programWorkout(position, settings) {
   const t = program[position];
   if (!t) return null;

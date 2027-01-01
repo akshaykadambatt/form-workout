@@ -55,3 +55,13 @@ test('builds a food entry in the app\'s shape', () => {
   assert.equal(j.dateKey(new Date(e.at)), '2026-03-01');
   assert.equal(e.source, 'ai');
 });
+
+test('settings saved by older versions do not lock weekly targets', async () => {
+  const {programWorkout: workout} = await import('../journal.mjs');
+  const {default: rows} = await import('../../src/program.json', {with: {type: 'json'}});
+  const squat = rows[0].exercises[0];
+  const settings = {overrides: {[squat.id]: {...squat, sets: squat.sets + 1}}};
+  const targets = s => rows.flatMap((t, i) => workout(i, s).exercises.filter(e => e.name === squat.name).map(e => e.target));
+  assert.deepEqual(targets(settings), targets({}).map(x => x.replace(/^\d+/, String(squat.sets + 1))));
+  assert.ok(new Set(targets(settings)).size > 1);
+});
